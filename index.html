@@ -1,0 +1,373 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#1a6cf0" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="学习打卡" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<title>学习打卡</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<style>
+:root{--card:#fff;--ink:#12203a;--muted:#7b8aa6;--blue:#1a6cf0;--blue2:#4f95ff;--line:#eef3fd;--ok:#17b978}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  background:linear-gradient(180deg,#e9f1ff 0%,#f8fbff 45%,#f8fbff 100%);color:var(--ink);min-height:100vh;
+  padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 26px)}
+.wrap{max-width:520px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 14px}
+h1{font-size:19px;margin:0;letter-spacing:.5px}
+h1 span{color:var(--blue)}
+.date{font-size:12px;color:var(--muted);margin-top:3px}
+.streak{font-size:12px;background:#fff;border:1px solid var(--line);padding:6px 11px;border-radius:99px;
+  color:var(--blue);font-weight:600;box-shadow:0 2px 8px rgba(26,108,240,.07)}
+.card{background:var(--card);border-radius:20px;padding:18px;box-shadow:0 6px 22px rgba(26,108,240,.07);
+  border:1px solid var(--line);margin-bottom:14px}
+.clock{font-size:46px;font-weight:700;letter-spacing:1px;font-variant-numeric:tabular-nums;text-align:center;margin:2px 0 0}
+.clock.running{color:var(--blue)}
+.state{text-align:center;font-size:12px;color:var(--muted);height:18px;line-height:18px}
+.sub{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:14px}
+.sub b{color:var(--ink);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:99px;background:#e9effb;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--blue2),var(--blue));transition:width .4s}
+.actions{display:flex;gap:10px;margin-top:16px}
+button{font-family:inherit;font-size:15px;border:none;border-radius:14px;padding:14px 16px;font-weight:600;
+  transition:transform .08s ease,opacity .2s}
+button:active{transform:scale(.97)}
+.primary{flex:1;background:linear-gradient(135deg,#3f8bff,#1a6cf0);color:#fff;box-shadow:0 8px 18px rgba(26,108,240,.26)}
+.ghost{flex:1;background:#eef4ff;color:var(--blue)}
+.checkin{width:100%;margin-top:10px;background:#fff;border:1.5px dashed #bcd3f8;color:var(--blue)}
+.checkin.done{background:#eafaf2;border:1.5px solid #b3ebd2;color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 8px;text-align:center;
+  box-shadow:0 4px 14px rgba(26,108,240,.05)}
+.stat b{display:block;font-size:17px;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted)}
+.hist-head{display:flex;justify-content:space-between;align-items:center;margin:0 4px 8px}
+.hist-head h2{font-size:13px;margin:0;color:var(--muted);font-weight:600}
+.hist-head button{background:none;color:var(--muted);font-size:12px;padding:4px 6px;font-weight:500}
+.row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #f2f6fd;font-size:13px}
+.row:last-child{border-bottom:none}
+.row .d{width:56px;color:var(--muted);font-size:12px}
+.row .mbar{flex:1;height:6px;background:#eef3fd;border-radius:99px;overflow:hidden}
+.row .mbar i{display:block;height:100%;background:#9bc0fb;border-radius:99px}
+.row .m{width:52px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:#5d6f8d}
+.row .dot{width:8px;height:8px;border-radius:99px;background:#e2e9f6}
+.row .dot.on{background:var(--ok)}
+.tip{text-align:center;font-size:11px;color:#aab7cc;margin-top:8px;line-height:1.6}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 34px);transform:translateX(-50%) translateY(20px);
+  background:rgba(18,32,58,.9);color:#fff;font-size:13px;padding:10px 16px;border-radius:12px;opacity:0;
+  transition:.25s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>学习<span>打卡</span></h1>
+      <div class="date" id="dateLabel">—</div>
+    </div>
+    <div class="streak" id="streakBox">连续 0 天</div>
+  </header>
+
+  <section class="card">
+    <div class="clock" id="clock">00:00:00</div>
+    <div class="state" id="stateText"></div>
+    <div class="sub"><span>今日已学 <b id="todayTotal">0 分钟</b></span><span>目标 <b id="goalLabel">120 分钟</b></span></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="actions">
+      <button class="primary" id="startBtn">开始学习</button>
+      <button class="ghost" id="pauseBtn" hidden>暂停</button>
+      <button class="ghost" id="stopBtn" hidden>结束</button>
+    </div>
+    <button class="checkin" id="checkInBtn">今日打卡</button>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><b id="sWeek">0</b><span>本周分钟</span></div>
+    <div class="stat"><b id="sMonth">0</b><span>本月分钟</span></div>
+    <div class="stat"><b id="sDays">0</b><span>打卡天数</span></div>
+  </section>
+
+  <div class="hist-head">
+    <h2>最近 14 天</h2>
+    <div>
+      <button id="goalBtn">目标</button>
+      <button id="expBtn">导出</button>
+      <button id="impBtn">导入</button>
+    </div>
+  </div>
+  <section class="card" id="hist" style="padding:6px 14px"></section>
+  <div class="tip" id="tip">数据只存这台手机的浏览器里 别清网站数据<br />可以添加到主屏幕 当 App 用</div>
+  <input type="file" id="fileInput" accept=".json,application/json" hidden />
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const KEY = 'study-checkin-v1';
+const DEF = { goalMin: 120, records: {}, session: null };
+let state = load();
+
+function pad(n){ return String(n).padStart(2,'0'); }
+function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
+function today(){ return ymd(new Date()); }
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if(s && typeof s === 'object' && s.records) return Object.assign({}, DEF, s);
+  }catch(e){}
+  return JSON.parse(JSON.stringify(DEF));
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+function peek(day){ return state.records[day] || { sec:0, checked:false }; }
+function rec(day){ return state.records[day] || (state.records[day] = { sec:0, checked:false }); }
+
+function liveSec(){
+  if(!state.session) return 0;
+  return Math.max(0, Math.floor((Date.now() - state.session.startedAt) / 1000));
+}
+function daySec(day){
+  const base = peek(day).sec || 0;
+  if(day === today() && state.session && state.session.day === day) return base + liveSec();
+  return base;
+}
+function fmtClock(s){
+  s = Math.max(0, Math.floor(s));
+  return pad(Math.floor(s/3600)) + ':' + pad(Math.floor(s%3600/60)) + ':' + pad(s%60);
+}
+function fmtMin(s){ // 分钟，短了显示 "<1"
+  const m = s/60;
+  if(s <= 0) return '0';
+  if(m < 1) return '不足1';
+  return String(Math.round(m));
+}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+function start(){
+  if(state.session) return;
+  state.session = { day: today(), startedAt: Date.now() };
+  save(); render();
+  toast('开始计时 加油');
+}
+function pause(){
+  if(!state.session) return;
+  commit();
+  render(); toast('已暂停');
+}
+function stop(){
+  if(!state.session){ return; }
+  const sec = liveSec();
+  const day = state.session.day;
+  commit();
+  render();
+  toast('本次 ' + Math.max(1, Math.round(sec/60)) + ' 分钟 已记录');
+  if(day === today() && (peek(day).sec||0) >= 60 && !peek(day).checked) {
+    setTimeout(()=>{ if(!peek(today()).checked) toast('别忘了打卡'); }, 2000);
+  }
+}
+function commit(){
+  if(!state.session) return;
+  const sec = liveSec();
+  const day = state.session.day;
+  if(sec > 0){ const r = rec(day); r.sec = (r.sec||0) + sec; }
+  state.session = null;
+  save();
+}
+
+function checkIn(){
+  const d = today();
+  const r = rec(d);
+  if(r.checked){ toast('今天已经打过卡啦'); return; }
+  r.checked = true;
+  r.checkedAt = new Date().toISOString();
+  save(); render();
+  toast('打卡成功 ✓');
+}
+
+function streak(){
+  const base = new Date();
+  let n = 0;
+  if(!peek(today()).checked) base.setDate(base.getDate() - 1);
+  for(let i=0;i<3650;i++){
+    const d = new Date(base); d.setDate(base.getDate() - i);
+    if(peek(ymd(d)).checked) n++;
+    else break;
+  }
+  return n;
+}
+
+function sumDays(list){
+  let s = 0;
+  list.forEach(d => s += daySec(d));
+  return s;
+}
+function weekTotal(){
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7; // 周一 = 0
+  const days = [];
+  for(let i=0;i<=dow;i++){
+    const d = new Date(now); d.setDate(now.getDate() - (dow - i));
+    days.push(ymd(d));
+  }
+  return sumDays(days);
+}
+function monthTotal(){
+  const now = new Date();
+  const pre = now.getFullYear() + '-' + pad(now.getMonth()+1);
+  let s = 0;
+  Object.keys(state.records).forEach(k => { if(k.indexOf(pre) === 0) s += daySec(k); });
+  const t = today();
+  if(t.indexOf(pre) === 0 && !state.records[t] && state.session) s += daySec(t);
+  return s;
+}
+function checkinCount(){
+  let n = 0;
+  Object.keys(state.records).forEach(k => { if(peek(k).checked) n++; });
+  return n;
+}
+
+function render(){
+  const d = today();
+  const t = new Date();
+  const wd = ['周日','周一','周二','周三','周四','周五','周六'][t.getDay()];
+  document.getElementById('dateLabel').textContent = (t.getMonth()+1) + '月' + t.getDate() + '日 ' + wd;
+
+  const running = !!state.session;
+  const sec = daySec(d);
+  const goalSec = (state.goalMin || 120) * 60;
+
+  const clock = document.getElementById('clock');
+  if(running){
+    clock.textContent = fmtClock(state.session.day === d ? sec : liveSec());
+    clock.classList.add('running');
+    document.getElementById('stateText').textContent = '正在学习…';
+  }else{
+    clock.textContent = fmtClock(sec);
+    clock.classList.remove('running');
+    document.getElementById('stateText').textContent = sec > 0 ? '今天已经学了 ' + fmtMin(sec) + ' 分钟' : '还没开始 现在学一会儿？';
+  }
+
+  document.getElementById('todayTotal').textContent = fmtMin(sec) + ' 分钟';
+  document.getElementById('goalLabel').textContent = state.goalMin + ' 分钟';
+  document.getElementById('bar').style.width = Math.min(100, (sec / goalSec) * 100) + '%';
+
+  document.getElementById('startBtn').hidden = running;
+  document.getElementById('pauseBtn').hidden = !running;
+  document.getElementById('stopBtn').hidden = !running;
+
+  const cb = document.getElementById('checkInBtn');
+  const done = peek(d).checked;
+  cb.textContent = done ? '今天已打卡 ✓' : '今日打卡';
+  cb.classList.toggle('done', done);
+
+  document.getElementById('streakBox').textContent = '连续 ' + streak() + ' 天';
+  document.getElementById('sWeek').textContent = fmtMin(weekTotal());
+  document.getElementById('sMonth').textContent = fmtMin(monthTotal());
+  document.getElementById('sDays').textContent = checkinCount();
+
+  const hist = document.getElementById('hist');
+  const rows = [];
+  let max = goalSec;
+  const days = [];
+  for(let i=0;i<14;i++){
+    const x = new Date(); x.setDate(x.getDate() - i);
+    const k = ymd(x);
+    days.push(k);
+    max = Math.max(max, daySec(k));
+  }
+  days.forEach((k, i) => {
+    const s = daySec(k);
+    const r = peek(k);
+    let label;
+    if(i === 0) label = '今天';
+    else if(i === 1) label = '昨天';
+    else { const p = k.split('-'); label = p[1] + '-' + p[2]; }
+    rows.push('<div class="row"><div class="d">' + label + '</div>' +
+      '<div class="mbar"><i style="width:' + Math.min(100, s/max*100) + '%"></i></div>' +
+      '<div class="m">' + (s > 0 ? fmtMin(s) + ' 分' : '—') + '</div>' +
+      '<div class="dot ' + (r.checked ? 'on' : '') + '"></div></div>');
+  });
+  hist.innerHTML = rows.join('');
+}
+
+document.getElementById('startBtn').onclick = start;
+document.getElementById('pauseBtn').onclick = pause;
+document.getElementById('stopBtn').onclick = stop;
+document.getElementById('checkInBtn').onclick = checkIn;
+
+document.getElementById('goalBtn').onclick = () => {
+  const v = prompt('每天目标多少分钟？', String(state.goalMin || 120));
+  if(v === null) return;
+  const n = parseInt(v, 10);
+  if(!n || n < 1 || n > 1440){ toast('输入 1-1440 的数字'); return; }
+  state.goalMin = n; save(); render(); toast('目标已改为 ' + n + ' 分钟');
+};
+
+document.getElementById('expBtn').onclick = () => {
+  commit();
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '学习打卡备份-' + today() + '.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 3000);
+};
+document.getElementById('impBtn').onclick = () => document.getElementById('fileInput').click();
+document.getElementById('fileInput').onchange = (e) => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try{
+      const data = JSON.parse(fr.result);
+      if(!data || typeof data !== 'object' || !data.records) throw 0;
+      state = Object.assign({}, DEF, data, { session:null });
+      save(); render(); toast('导入成功');
+    }catch(err){ toast('文件读不出来'); }
+    e.target.value = '';
+  };
+  fr.readAsText(f);
+};
+
+// 每秒刷新显示；正在计时的话定期存一次，防止手机杀后台丢时间
+setInterval(() => {
+  if(!state.session) return;
+  render();
+  if(liveSec() % 30 === 0) save();
+}, 1000);
+
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') render(); });
+window.addEventListener('focus', render);
+
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); deferredPrompt = e;
+  const tip = document.getElementById('tip');
+  tip.innerHTML = '数据只存这台手机的浏览器里 别清网站数据<br /><b id="installLink" style="color:#1a6cf0">点这里装到桌面</b>';
+  document.getElementById('installLink').onclick = async () => {
+    if(!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+  };
+});
+
+if('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+
+render();
+</script>
+</body>
+</html>
