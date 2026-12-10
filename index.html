@@ -63,6 +63,23 @@ button:active{transform:scale(.97)}
   background:rgba(18,32,58,.9);color:#fff;font-size:13px;padding:10px 16px;border-radius:12px;opacity:0;
   transition:.25s;pointer-events:none;z-index:9}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.qhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.qhead b{font-size:14px}
+.qhead span{font-size:12px;color:var(--muted)}
+.qtext{font-size:14px;line-height:1.6;margin-bottom:12px}
+.opt{display:block;width:100%;text-align:left;background:#f6f9ff;color:var(--ink);font-weight:500;
+  font-size:13px;padding:12px 14px;border-radius:12px;margin-bottom:8px;border:1.5px solid transparent;line-height:1.5}
+.opt.right{background:#e9fbf1;border-color:#8fe0b8;color:#128a5a}
+.opt.wrong{background:#fdecec;border-color:#f5b5b5;color:#c33a3a}
+.opt.dim{opacity:.5}
+.exp{font-size:12.5px;line-height:1.7;color:#4d5f7d;background:#f7faff;border-radius:12px;padding:11px 13px;margin:4px 0 12px}
+.exp.ok{background:#f2fbf6}
+.exp.no{background:#fdf5f5}
+.nextq{width:100%;background:linear-gradient(135deg,#3f8bff,#1a6cf0);color:#fff}
+.qdone{text-align:center;font-size:15px;padding:14px 0 6px}
+.qdone b{color:var(--blue);font-size:20px}
+.qnote{text-align:center;font-size:12px;color:var(--muted);padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -94,6 +111,11 @@ button:active{transform:scale(.97)}
     <div class="stat"><b id="sDays">0</b><span>打卡天数</span></div>
   </section>
 
+  <section class="card" id="quizCard">
+    <div class="qhead"><b>每日三题 · 知识扩张</b><span id="qProg">1/3</span></div>
+    <div id="qBody"></div>
+  </section>
+
   <div class="hist-head">
     <h2>最近 14 天</h2>
     <div>
@@ -110,7 +132,7 @@ button:active{transform:scale(.97)}
 
 <script>
 const KEY = 'study-checkin-v1';
-const DEF = { goalMin: 120, records: {}, session: null };
+const DEF = { goalMin: 120, records: {}, session: null, quiz: {}, wrong: {} };
 let state = load();
 
 function pad(n){ return String(n).padStart(2,'0'); }
@@ -299,6 +321,126 @@ function render(){
       '<div class="dot ' + (r.checked ? 'on' : '') + '"></div></div>');
   });
   hist.innerHTML = rows.join('');
+  renderQuiz();
+}
+
+
+const QUIZ = [
+ {q:"C 语言里，下面哪个是正确的整型变量声明？",o:["int a;","integer a;","var a;","a int;"],a:0,e:"C 的整型关键字是 int，不像 Python 用 var、Pascal 用 integer。声明格式是 类型名 变量名;"},
+ {q:"int x = 7 / 2; 执行后 x 的值是多少？",o:["3.5","3","4","7"],a:1,e:"两个整数相除，结果仍是整数，小数部分直接舍掉，所以 7/2 得 3。想要 3.5 得写 7/2.0 或 7.0/2。"},
+ {q:"下面哪个格式符用来输出 int 型变量？",o:["%f","%d","%s","%c"],a:1,e:"%d 输出整数，%f 输出浮点数，%c 输出字符，%s 输出字符串。用错格式符会输出乱码或错值。"},
+ {q:"for (i = 0; i < 5; i++) 的循环体一共执行几次？",o:["4 次","5 次","6 次","无限次"],a:1,e:"i 取 0、1、2、3、4 时条件成立，共 5 次；i 变成 5 时条件不成立就退出。"},
+ {q:"声明 int a[5]; 之后，最后一个元素是？",o:["a[5]","a[4]","a[6]","a[1]"],a:1,e:"C 数组下标从 0 开始，5 个元素是 a[0] 到 a[4]。写 a[5] 就越界了，属于未定义行为。"},
+ {q:"int i = 3; 执行 a = i++; 之后，a 和 i 分别是？",o:["a=3, i=4","a=4, i=3","a=4, i=4","a=3, i=3"],a:0,e:"i++ 是后自增：先把原来的 3 赋给 a，i 再加 1。若是 ++i 则先自增，a 得 4。"},
+ {q:"取余运算符 % 能用在下面哪种类型上？",o:["float","double","int","三种都行"],a:2,e:"% 只能用于整数，浮点型不能用（要用 fmod 函数）。常用来判断奇偶和能否整除。"},
+ {q:"在常见的 32 位和 64 位编译器上，sizeof(int) 一般等于多少？",o:["1","2","4","8"],a:2,e:"常见编译器里 int 占 4 字节（32 位）。char 是 1 字节，double 是 8 字节。用 sizeof 而不是硬记更保险。"},
+ {q:"if (a > 0 && b / a > 2) 里，当 a 等于 0 时会发生什么？",o:["程序崩溃","正常判断为假，不计算 b/a","编译报错","b 被置为 0"],a:1,e:"&& 有短路特性：左边 a>0 已经是假，右边 b/a 根本不会执行，所以不会触发除零。"},
+ {q:"C 语言判断字符串到头的标志是哪个字符？",o:["'\\n'","'\\0'","' '","EOF"],a:1,e:"字符串末尾自动补一个 '\\0'（空字符，ASCII 0），所有字符串函数都靠它判断结束。"},
+ {q:"函数定义为 void f(void)，这里的 void 表示什么？",o:["返回值是 void，且不接收参数","只能调用一次","返回 int","参数个数不定"],a:0,e:"第一个 void 表示不返回值，括号里的 void 表示不接收参数。函数里就不该写 return 带值。"},
+ {q:"int a = 5; int *p = &a; 之后 *p 的值是多少？",o:["a 的地址","5","编译错误","0"],a:1,e:"& 取地址、* 取该地址里的值。p 存着 a 的地址，*p 就是 a 本身，值为 5。"},
+ {q:"switch 语句里 break 的作用是？",o:["跳出当前循环","结束这个 case，防止往下贯穿","结束程序","什么也不做"],a:1,e:"没有 break 会一直执行下面所有 case（叫贯穿），常导致莫名其妙的结果。别忘了写。"},
+ {q:"while 和 do-while 的主要区别是？",o:["do-while 至少执行一次循环体","do-while 不能有循环条件","while 一定是死循环","两者完全一样"],a:0,e:"do-while 先执行再判断，所以条件一开始就不成立也至少跑一遍；while 是先判断，可能一次都不执行。"},
+ {q:"把数组名 a 传给函数 void f(int a[]) 时，实际传进去的是？",o:["整个数组的拷贝","数组首元素的地址","数组长度","数组最后一个元素"],a:1,e:"数组名会退化成指向首元素的指针，函数里改 a[0] 会改到原数组。所以通常要另外传长度。"},
+ {q:"电阻 3Ω 两端电压 6V，通过它的电流是多少？",o:["0.5A","2A","18A","3A"],a:1,e:"欧姆定律 I = U/R = 6/3 = 2A。记住电流等于电压除以电阻。"},
+ {q:"两个 10Ω 电阻串联，总电阻是多少？",o:["5Ω","10Ω","20Ω","100Ω"],a:2,e:"串联电阻相加：10+10=20Ω。串联时电流相同、电压按阻值分配。"},
+ {q:"两个 10Ω 电阻并联，总电阻是多少？",o:["5Ω","10Ω","20Ω","2.5Ω"],a:0,e:"并联用 R=R1·R2/(R1+R2)，两个相同的就是一半，5Ω。并联时电压相同、电流分流。"},
+ {q:"一个用电器接 220V，电流 0.5A，功率是多少？",o:["110W","440W","220W","55W"],a:0,e:"P = U·I = 220×0.5 = 110W。也可以写成 P=I²R 或 P=U²/R。"},
+ {q:"二极管最基本的特性是？",o:["放大电流","单向导电","储存电荷","改变频率"],a:1,e:"二极管正向导通、反向截止，所以常用来整流、防反接和做保护。"},
+ {q:"电容的容量单位是？",o:["欧姆 Ω","亨利 H","法拉 F","瓦特 W"],a:2,e:"电容是法拉 F，常用的是微法 μF、皮法 pF。电感才是亨利 H。"},
+ {q:"色环电阻颜色依次是棕、黑、红，阻值是多少？",o:["10Ω","100Ω","1kΩ","10kΩ"],a:2,e:"棕=1、黑=0、红=×100，合起来 10×100=1000Ω，即 1kΩ。第三环是倍率。"},
+ {q:"三极管的三个电极分别是？",o:["正极、负极、地","发射极、基极、集电极","阳极、阴极、栅极","输入、输出、公共"],a:1,e:"三极管（BJT）是 E 发射极、B 基极、C 集电极。基极的小电流控制集电极的大电流。"},
+ {q:"我国民用交流电的频率是多少？",o:["50Hz","60Hz","100Hz","25Hz"],a:0,e:"中国市电是 220V / 50Hz。日本部分地区用 60Hz，所以进口电器要看一下标注。"},
+ {q:"测量电压时，电压表应该怎么接？",o:["和负载串联","和负载并联","接在开关两端","随便接"],a:1,e:"电压表并联在待测元件的两端（内阻很大），电流表要串联（内阻很小）。接反会把表烧掉。"},
+ {q:"保险丝在电路里的作用是？",o:["稳定电压","过流保护，电流过大时熔断","提高功率","滤波"],a:1,e:"电流超过额定值，保险丝发热熔断，切断电路保护后面的器件。选型要按额定电流匹配。"},
+ {q:"变压器能改变电压，依据的原理是？",o:["电磁感应","电化学反应","热效应","光电效应"],a:0,e:"原副线圈通过磁场耦合，靠电磁感应升降压。注意它只能对交流电工作，直流不行。"},
+ {q:"电感的单位是？",o:["法拉 F","亨利 H","欧姆 Ω","库仑 C"],a:1,e:"电感是亨利 H，常用毫亨 mH。电感通直流阻交流，电流不能突变。"},
+ {q:"电路里“接地”通常表示什么？",o:["把线埋进土里","接一个大电阻","把该点电位定为 0V 参考","接电源正极"],a:2,e:"接地就是把这一点当作 0V 参考点，方便算各点电位，同时机壳接地也起安全保护作用。"},
+ {q:"继电器的主要作用是？",o:["把交流变直流","用小电流控制大电流的通断","放大电压","储存电能"],a:1,e:"线圈通电吸合触点，实现弱电控强电，还能做到控制端和负载端电气隔离。"}
+];
+
+function rnd(seed){ let t = seed + 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+
+function pickDaily(){
+  const seed = parseInt(today().split('-').join(''), 10);
+  const arr = QUIZ.map((q, i) => i);
+  for(let i = arr.length - 1; i > 0; i--){
+    const j = Math.floor(rnd(seed + i * 7919) * (i + 1));
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  const out = arr.slice(0, 3);
+  const isC = i => i < 15;
+  const subj = out.map(isC);
+  if(subj[0] === subj[1] && subj[1] === subj[2]){
+    const other = arr.find(i => isC(i) !== subj[0]);
+    if(other !== undefined) out[2] = other;
+  }
+  return out;
+}
+
+function todayQuiz(){
+  const d = today();
+  if(!state.quiz) state.quiz = {};
+  if(!state.quiz[d]){
+    state.quiz[d] = { qids: pickDaily(), i: 0, done: [] };
+    save();
+  }
+  const r = state.quiz[d];
+  if(!r.done) r.done = [];
+  if(!r.qids) r.qids = pickDaily();
+  return r;
+}
+
+function renderQuiz(){
+  const body = document.getElementById('qBody');
+  if(!body) return;
+  const rec = todayQuiz();
+  const prog = document.getElementById('qProg');
+  if(rec.i >= 3){
+    const right = rec.done.filter(x => x && x.ok).length;
+    prog.textContent = '已完成';
+    body.innerHTML = '<div class="qdone">今天答对 <b>' + right + '/3</b> 题</div>' +
+      '<div class="qnote">' + (right === 3 ? '全对 有点东西' : (right === 2 ? '差一点 明天继续' : '错的已经进错题本了')) + '</div>';
+    return;
+  }
+  prog.textContent = (rec.i + 1) + '/3';
+  const qi = rec.qids[rec.i];
+  const q = QUIZ[qi];
+  const ans = rec.done[rec.i];
+  let html = '<div class="qtext">' + q.q + '</div>';
+  q.o.forEach((t, k) => {
+    let cls = 'opt';
+    if(ans){
+      if(k === q.a) cls += ' right';
+      else if(k === ans.pick) cls += ' wrong';
+      else cls += ' dim';
+    }
+    html += '<button class="' + cls + '" data-k="' + k + '">' + 'ABCD'[k] + '. ' + t + '</button>';
+  });
+  if(ans){
+    html += '<div class="exp ' + (ans.ok ? 'ok' : 'no') + '">' + (ans.ok ? '答对了　' : '答错了　') + '解析：' + q.e + '</div>';
+    html += '<button class="nextq" id="nextQ">' + (rec.i === 2 ? '看结果' : '下一题') + '</button>';
+  }
+  body.innerHTML = html;
+  body.querySelectorAll('.opt').forEach(b => {
+    b.onclick = () => chooseAns(parseInt(b.getAttribute('data-k'), 10));
+  });
+  const nx = document.getElementById('nextQ');
+  if(nx) nx.onclick = () => { rec.i = rec.i + 1; save(); renderQuiz(); };
+}
+
+function chooseAns(k){
+  const rec = todayQuiz();
+  if(rec.done[rec.i]) return;
+  const q = QUIZ[rec.qids[rec.i]];
+  const ok = (k === q.a);
+  rec.done[rec.i] = { pick: k, ok: ok };
+  if(!ok){
+    if(!state.wrong) state.wrong = {};
+    const id = rec.qids[rec.i];
+    state.wrong[id] = (state.wrong[id] || 0) + 1;
+  }
+  save();
+  renderQuiz();
 }
 
 document.getElementById('startBtn').onclick = start;
