@@ -59,6 +59,9 @@ button:active{transform:scale(.97)}
 .row .dot{width:8px;height:8px;border-radius:99px;background:#e2e9f6}
 .row .dot.on{background:var(--ok)}
 .tip{text-align:center;font-size:11px;color:#aab7cc;margin-top:8px;line-height:1.6}
+.resetlink{display:block;width:100%;background:none;color:#a9b6cc;font-size:12px;font-weight:500;
+  padding:8px 0 0;text-decoration:underline}
+.resetlink[hidden]{display:none}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 34px);transform:translateX(-50%) translateY(20px);
   background:rgba(18,32,58,.9);color:#fff;font-size:13px;padding:10px 16px;border-radius:12px;opacity:0;
   transition:.25s;pointer-events:none;z-index:9}
@@ -103,6 +106,7 @@ button:active{transform:scale(.97)}
       <button class="ghost" id="stopBtn" hidden>结束</button>
     </div>
     <button class="checkin" id="checkInBtn">今日打卡</button>
+    <button class="resetlink" id="resetBtn" hidden>忘了暂停？清掉这一段</button>
   </section>
 
   <section class="stats">
@@ -120,6 +124,7 @@ button:active{transform:scale(.97)}
     <h2>最近 14 天</h2>
     <div>
       <button id="goalBtn">目标</button>
+      <button id="editBtn">改时长</button>
       <button id="expBtn">导出</button>
       <button id="impBtn">导入</button>
     </div>
@@ -284,6 +289,8 @@ function render(){
   document.getElementById('goalLabel').textContent = state.goalMin + ' 分钟';
   document.getElementById('bar').style.width = Math.min(100, (sec / goalSec) * 100) + '%';
 
+  const rb = document.getElementById('resetBtn');
+  if(rb) rb.hidden = !running;
   document.getElementById('startBtn').hidden = running;
   document.getElementById('pauseBtn').hidden = !running;
   document.getElementById('stopBtn').hidden = !running;
@@ -443,10 +450,34 @@ function chooseAns(k){
   renderQuiz();
 }
 
+
+function resetSession(){
+  if(!state.session) return;
+  if(!confirm('清掉正在计的这一段？这段时间不会记进今天')) return;
+  state.session = null;
+  save(); render();
+  toast('这段已经清掉');
+}
+
+function editToday(){
+  if(state.session){ toast('先点“清掉这一段”再改'); return; }
+  const cur = Math.round((peek(today()).sec || 0) / 60);
+  const v = prompt('今天实际学了多少分钟？', String(cur));
+  if(v === null) return;
+  const n = parseInt(v, 10);
+  if(isNaN(n) || n < 0 || n > 1440){ toast('填 0 到 1440 之间的数字'); return; }
+  const r = rec(today());
+  r.sec = n * 60;
+  save(); render();
+  toast('今天改成 ' + n + ' 分钟');
+}
+
 document.getElementById('startBtn').onclick = start;
 document.getElementById('pauseBtn').onclick = pause;
 document.getElementById('stopBtn').onclick = stop;
 document.getElementById('checkInBtn').onclick = checkIn;
+document.getElementById('resetBtn').onclick = resetSession;
+document.getElementById('editBtn').onclick = editToday;
 
 document.getElementById('goalBtn').onclick = () => {
   const v = prompt('每天目标多少分钟？', String(state.goalMin || 120));
